@@ -4,6 +4,15 @@ import { images } from './assets'
 
 /** printing ink: a warm near-black, dense enough to read under any light in the room */
 const INK = (a: number) => `rgba(30,25,22,${a.toFixed(3)})`
+/** the ink of the letter itself: a deeper, almost true black, so the words lead and the paper only supports them */
+const TEXT_INK = (a: number) => `rgba(14,12,11,${a.toFixed(3)})`
+/**
+ * Extra ink weight around each glyph, as a fraction of its font size. It thickens the thin
+ * strokes of the serif so they stay solid black once the page is drawn smaller on screen,
+ * without touching the advance widths: line breaks, pages and margins stay exactly as they are.
+ */
+const TEXT_WEIGHT = 0.032
+const fontPx = (font: string) => +(/([\d.]+)px/.exec(font)?.[1] ?? FONT_SIZE)
 
 function mulberry(seed: number) {
   let a = seed
@@ -622,8 +631,18 @@ export class PageRenderer {
       if (w.font) ctx.font = w.font
       ctx.translate(w.x, w.y)
       ctx.rotate(w.rot)
-      ctx.fillStyle = INK(showThrough ? 1 : w.alpha)
-      ctx.fillText(w.text, 0, 0)
+      if (showThrough) {
+        ctx.fillStyle = INK(1)
+        ctx.fillText(w.text, 0, 0)
+      } else {
+        const ink = TEXT_INK(w.alpha)
+        ctx.fillStyle = ink
+        ctx.fillText(w.text, 0, 0)
+        ctx.strokeStyle = ink
+        ctx.lineJoin = 'round'
+        ctx.lineWidth = fontPx(ctx.font) * TEXT_WEIGHT
+        ctx.strokeText(w.text, 0, 0)
+      }
       ctx.restore()
     }
     for (const st of f.strokes) {
@@ -643,7 +662,7 @@ export class PageRenderer {
     if (!showThrough && f.words.length) {
       // the page number, small and quiet, centred in the foot
       ctx.font = `400 ${Math.round(FONT_SIZE * 0.62)}px ${FONT_FAMILY}`
-      ctx.fillStyle = INK(0.55)
+      ctx.fillStyle = TEXT_INK(0.62)
       ctx.textAlign = 'center'
       ctx.fillText(String(f.folio), PW / 2, folioY())
       ctx.textAlign = 'left'

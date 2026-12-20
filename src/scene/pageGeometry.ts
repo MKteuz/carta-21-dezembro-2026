@@ -144,8 +144,18 @@ export function makePageMaterial(front: THREE.Texture, back: THREE.Texture, norm
       .replace(
         '#include <map_fragment>',
         `#ifdef USE_MAP
-          vec4 sampledDiffuseColor = gl_FrontFacing ? texture2D( map, vMapUv ) : texture2D( mapBack, vec2( 1.0 - vMapUv.x, vMapUv.y ) );
+          // a slight negative LOD bias keeps the letters crisp when the page is drawn smaller than its texture
+          vec4 sampledDiffuseColor = gl_FrontFacing ? texture( map, vMapUv, -0.35 ) : texture( mapBack, vec2( 1.0 - vMapUv.x, vMapUv.y ), -0.35 );
           diffuseColor *= sampledDiffuseColor;
+          // ink is matte: where the page is printed, the paper's faint sheen must not wash the letters grey
+          float inkMask = 1.0 - smoothstep( 0.03, 0.22, dot( sampledDiffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) );
+        #endif`,
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+        #ifdef USE_MAP
+          material.specularColor *= 1.0 - 0.85 * inkMask;
         #endif`,
       )
   }
