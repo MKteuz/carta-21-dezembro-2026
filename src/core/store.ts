@@ -20,6 +20,8 @@ interface State {
   layoutVersion: number
   /** reading paused to look at the room (the X) */
   overview: boolean
+  /** the visitor has already looked around the room once (the drag cue is no longer needed) */
+  looked: boolean
   dedication: number // 0..1
   finished: boolean
   setPhase: (p: Phase) => void
@@ -42,6 +44,7 @@ export const useStore = create<State>((set) => ({
   interacted: false,
   layoutVersion: 0,
   overview: false,
+  looked: false,
   dedication: 0,
   finished: false,
   setPhase: (phase) => set({ phase }),

@@ -31,6 +31,23 @@ function Arrow({ size = 18 }: { size?: number }) {
   )
 }
 
+/** a wordless cue that the room can be turned: a short arc with arrows at both ends */
+function LookCue() {
+  const phase = useStore((s) => s.phase)
+  const step = useStore((s) => s.introStep)
+  const overview = useStore((s) => s.overview)
+  const looked = useStore((s) => s.looked)
+  const on = !looked && ((phase === 'intro' && step >= 3) || (phase === 'reading' && overview))
+  return (
+    <div className={`look ${on ? 'is-on' : ''}`} aria-hidden>
+      <svg viewBox="0 0 48 20" width="44" height="18">
+        <path d="M6 12c10-7 26-7 36 0" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
+        <path d="M9.5 7.4L5.6 12.3l6 .9M38.5 7.4l3.9 4.9-6 .9" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </div>
+  )
+}
+
 function Intro() {
   const step = useStore((s) => s.introStep)
   const phase = useStore((s) => s.phase)
@@ -57,7 +74,10 @@ function Intro() {
   )
 }
 
-const HEART = DEDICATION.match(/\s*(\u2764\uFE0F?)$/)
+/** the closing line, set on two lines after its first comma (the words themselves are untouched) */
+const DED_SPLIT = DEDICATION.indexOf(', ')
+const DED_A = DED_SPLIT > 0 ? DEDICATION.slice(0, DED_SPLIT + 1) : DEDICATION
+const DED_B = DED_SPLIT > 0 ? DEDICATION.slice(DED_SPLIT + 2) : ''
 
 const Icon = {
   prev: <path d="M10 3L5 8l5 5" />,
@@ -98,7 +118,6 @@ function ReadingUI() {
   const navOn = reading && !overview && (inLetter || atEnd)
   const downOn = reading && ((!interacted && stop === 0) || overview)
   const dedOpacity = Math.min(1, Math.max(0, (ded - 0.25) / 0.5))
-  const words = HEART ? DEDICATION.slice(0, HEART.index) : DEDICATION
   return (
     <>
       <button
@@ -121,10 +140,11 @@ function ReadingUI() {
         </button>
       </nav>
       <div className="dedication" style={{ opacity: reading ? dedOpacity : 0 }} aria-hidden={dedOpacity === 0}>
-        <p className="dedication__text" style={{ transform: `translateY(${(1 - dedOpacity) * 10}px)` }}>
-          {words}
-          {HEART && <span className="dedication__heart"> {HEART[1]}</span>}
+        <p className="dedication__text" aria-label={DEDICATION} style={{ transform: `translateY(${(1 - dedOpacity) * 14}px)`, letterSpacing: `${0.04 - dedOpacity * 0.03}em` }}>
+          <span className="dedication__line">{DED_A}</span>{' '}
+          <span className="dedication__line">{DED_B}</span>
         </p>
+        <i className="dedication__rule" style={{ transform: `scaleX(${dedOpacity})` }} aria-hidden />
       </div>
     </>
   )
@@ -215,6 +235,7 @@ export function Overlay() {
     <div className="overlay">
       <div className={`inscription ${phase === 'loading' ? '' : 'is-on'} ${phase === 'reading' ? 'is-dim' : ''}`}>{DATE}</div>
       <Intro />
+      <LookCue />
       <ReadingUI />
       <Corner />
       <div className="veil" aria-hidden />

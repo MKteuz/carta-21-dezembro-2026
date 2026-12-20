@@ -2,6 +2,7 @@ import gsap from 'gsap'
 import { story, evaluate, buildTrack, endStop, wantsHalves } from './story'
 import { useStore, isMobile } from './store'
 import { audio } from '../audio/audio'
+import { initOrbit, setPushInHandler, resetOrbit, justDragged } from './orbit'
 
 /**
  * Directs the experience: intro timers, the opening of the notebook, and reading
@@ -111,8 +112,9 @@ export function closeReading() {
   tween = null
   story.pos = story.target = Math.round(story.pos)
   s.set({ overview: true, interacted: true })
+  resetOrbit(true)
   viewTween?.kill()
-  viewTween = gsap.to(story.open, { view: 1, duration: 1.6, ease: 'power2.inOut' })
+  viewTween = gsap.to(story.open, { view: 1, duration: 2.2, ease: 'power3.inOut' })
 }
 
 /** back to the page from the overview */
@@ -120,8 +122,9 @@ export function resumeReading() {
   const s = useStore.getState()
   if (!s.overview) return
   s.set({ overview: false })
+  resetOrbit()
   viewTween?.kill()
-  viewTween = gsap.to(story.open, { view: 0, duration: 1.3, ease: 'power2.inOut' })
+  viewTween = gsap.to(story.open, { view: 0, duration: 1.9, ease: 'power3.inOut' })
 }
 
 function onOverviewKey(e: KeyboardEvent) {
@@ -152,6 +155,7 @@ function onOverviewUp(e: PointerEvent) {
   ovTap.id = -1
   const s = useStore.getState()
   if (s.phase !== 'reading' || !s.overview || story.open.view < 0.6) return
+  if (justDragged()) return
   if (performance.now() - ovTap.t < 500 && Math.hypot(e.clientX - ovTap.x, e.clientY - ovTap.y) < 12) resumeReading()
 }
 
@@ -325,6 +329,13 @@ function onHover(e: PointerEvent) {
 }
 
 export function initInput() {
+  // the room camera first: in the room, drags and the wheel move the view
+  initOrbit()
+  setPushInHandler(() => {
+    const s = useStore.getState()
+    if (s.phase === 'intro') openNotebook()
+    else if (s.overview) resumeReading()
+  })
   window.addEventListener('wheel', onOverviewWheel, { passive: false })
   window.addEventListener('keydown', onOverviewKey)
   window.addEventListener('pointerdown', onOverviewDown)
@@ -373,6 +384,7 @@ export function openNotebook() {
   audio.setMuted(!s.audioOn)
   audio.setVolume(s.volume)
   s.set({ phase: 'opening', introStep: 4, hoverNotebook: false })
+  resetOrbit()
   document.body.style.cursor = ''
   const o = story.open
   Object.assign(o, { camera: 0, cover: 0, pen: 0, align: 0, band: 0, dim: 0, flutter: 0, view: 0 })
@@ -384,7 +396,7 @@ export function openNotebook() {
     },
   })
   tl.to(o, { pen: 1, duration: 1.5, ease: 'power2.inOut' }, 0)
-    .to(o, { camera: 1, duration: 3.6, ease: 'power2.inOut' }, 0.15)
+    .to(o, { camera: 1, duration: 4.4, ease: 'power3.inOut' }, 0.15)
     .to(o, { align: 1, duration: 1.8, ease: 'power2.inOut' }, 0.4)
     .to(o, { band: 1, duration: 0.8, ease: 'power2.inOut' }, 1.0)
     .add(() => audio.coverOpen(), 1.55)
@@ -407,6 +419,7 @@ export function replay() {
     viewTween?.kill()
     viewTween = null
     Object.assign(story.open, { camera: 0, cover: 0, pen: 0, align: 0, band: 0, dim: 0, flutter: 0, view: 0 })
+    resetOrbit(true)
     evaluate(0)
     useStore.getState().set({ dedication: 0, finished: false, stop: 0, interacted: false, overview: false })
     startIntro()

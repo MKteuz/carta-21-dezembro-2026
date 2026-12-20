@@ -10,6 +10,7 @@ import * as D from './dims'
 import { Pen } from './Pen'
 import { audio } from '../audio/audio'
 import { resumeReading } from '../core/director'
+import { justDragged } from '../core/orbit'
 
 const { COVER_W, COVER_H, COVER_T, BLOCK_H, PAGE_W, PAGE_H, EPS, BLOCK_TOP, LEFT_TILT, ANCHOR_Y, NB_CLOSED, NB_OPEN, HINGE_OPEN_Y } = D
 
@@ -96,18 +97,22 @@ export function Notebook() {
 
   const mats = useMemo(() => {
     const cover = new THREE.MeshPhysicalMaterial({
-      color: '#ffffff',
+      // worn black leather: visible grain, a soft warm sheen where hands have polished it
+      color: '#e2dcd6',
       map: leather.map,
       normalMap: leather.normalMap,
-      normalScale: new THREE.Vector2(0.32, 0.32),
+      normalScale: new THREE.Vector2(0.55, 0.55),
       roughnessMap: leather.roughnessMap,
-      roughness: 1.4,
+      roughness: 1.3,
       metalness: 0,
-      sheen: 0.22,
-      sheenRoughness: 0.55,
-      sheenColor: new THREE.Color('#4a4a52'),
+      sheen: 0.32,
+      sheenRoughness: 0.5,
+      sheenColor: new THREE.Color('#5c5148'),
+      clearcoat: 0.06,
+      clearcoatRoughness: 0.55,
     })
-    const blockSide = new THREE.MeshStandardMaterial({ map: edge.map, normalMap: edge.normalMap, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.92 })
+    // the fore-edge: many leaves of cream paper, each edge catching the light a little differently
+    const blockSide = new THREE.MeshStandardMaterial({ map: edge.map, color: '#f1e6cf', normalMap: edge.normalMap, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.95 })
     const blockTop = new THREE.MeshStandardMaterial({ color: '#efe6d2', roughness: 0.92, normalMap: paperN, normalScale: new THREE.Vector2(0.15, 0.15) })
     const elastic = new THREE.MeshStandardMaterial({ color: '#0d0d0f', roughness: 0.78, normalMap: linenN, normalScale: new THREE.Vector2(0.8, 0.8) })
     const ribbon = new THREE.MeshPhysicalMaterial({ color: '#3d0c13', roughness: 0.5, sheen: 1, sheenRoughness: 0.35, sheenColor: new THREE.Color('#a8424f'), side: THREE.DoubleSide })
@@ -201,6 +206,10 @@ export function Notebook() {
     const coverOpen = Math.max(o.cover * (1 - easeInOut(coverClose)), hover.current * 0.04)
     const theta = coverOpen * (Math.PI + LEFT_TILT)
     cover.current.rotation.z = theta
+    // once open, the cover lies under the turned leaves: it must not darken them through the
+    // shadow map (their offset sample would fall below the cover's top), so it stops casting
+    const coverMesh = cover.current.children[0] as THREE.Mesh
+    coverMesh.castShadow = coverOpen < 0.5
     const drop = (1 - Math.cos(theta)) / (1 + Math.cos(LEFT_TILT))
     cover.current.position.y = D.HINGE_Y + (HINGE_OPEN_Y - D.HINGE_Y) * drop
     // the spine flexes flatter as the book opens
@@ -278,6 +287,8 @@ export function Notebook() {
   }
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     const st = useStore.getState()
+    // the end of a drag around the room is not a click on the book
+    if (justDragged()) return
     if (st.phase === 'reading' && st.overview) {
       e.stopPropagation()
       resumeReading()

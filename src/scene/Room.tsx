@@ -52,6 +52,14 @@ function Desk() {
       <mesh position={[0, -0.78, DESK.z + DESK.d / 2 - 0.3]} material={mats.side} receiveShadow>
         <boxGeometry args={[DESK.w - 0.5, 0.82, 0.1]} />
       </mesh>
+      {/* four square legs, slightly tapered, down to the floor (76 cm) */}
+      {[-1, 1].flatMap((sx) =>
+        [-1, 1].map((sz) => (
+          <mesh key={`${sx}${sz}`} position={[sx * (DESK.w / 2 - 0.45), (-DESK.t - 7.6) / 2, DESK.z + sz * (DESK.d / 2 - 0.45)]} rotation={[0, Math.PI / 4, 0]} material={mats.side} castShadow receiveShadow>
+            <cylinderGeometry args={[0.36, 0.27, 7.6 - DESK.t, 4, 1]} />
+          </mesh>
+        )),
+      )}
       {[-3.4, 3.4].map((x) => (
         <group key={x}>
           <RoundedBox args={[4.0, 0.6, 0.06]} radius={0.02} smoothness={2} position={[x, -0.78, DESK.z + DESK.d / 2 - 0.22]} material={mats.side} />
@@ -94,16 +102,11 @@ function Wall() {
         </mesh>
       ))}
       {/* lower panelling (mostly behind the desk) and the rail */}
-      <mesh position={[0, (RAIL - 3) / 2, WALL_Z + 0.03]} material={mats.panel} receiveShadow>
-        <boxGeometry args={[40, RAIL + 3, 0.06]} />
+      <mesh position={[0, (RAIL - 7.6) / 2, WALL_Z + 0.03]} material={mats.panel} receiveShadow>
+        <boxGeometry args={[40, RAIL + 7.6, 0.06]} />
       </mesh>
       <RoundedBox args={[40, 0.1, 0.09]} radius={0.03} smoothness={3} position={[0, RAIL, WALL_Z + 0.06]} material={mats.trim} receiveShadow castShadow />
       <RoundedBox args={[40, 0.05, 0.06]} radius={0.02} smoothness={2} position={[0, RAIL - 0.09, WALL_Z + 0.05]} material={mats.trim} receiveShadow />
-      {/* floor, far below */}
-      <mesh position={[0, -7.6, 4]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[40, 30]} />
-        <meshStandardMaterial color="#14100c" roughness={0.85} />
-      </mesh>
     </group>
   )
 }
@@ -136,7 +139,7 @@ function Window() {
 
   const curtainGeo = useMemo(() => {
     const W = 1.7
-    const H = 13
+    const H = 16.4 // floor length, just clearing the boards
     const g = new THREE.PlaneGeometry(W, H, 90, 30)
     const p = g.attributes.position
     for (let i = 0; i < p.count; i++) {
@@ -184,8 +187,8 @@ function Window() {
       <mesh position={[cx, WIN.y1 + 0.55, WALL_Z + 0.36]} rotation={[0, 0, Math.PI / 2]} material={mats.rod}>
         <cylinderGeometry args={[0.045, 0.045, w + 3.8, 16]} />
       </mesh>
-      <mesh geometry={curtainGeo} material={mats.curtain} position={[WIN.x0 - 0.5, WIN.y1 + 0.5 - 6.5, WALL_Z + 0.3]} castShadow receiveShadow />
-      <mesh geometry={curtainGeo} material={mats.curtain} position={[WIN.x1 + 0.55, WIN.y1 + 0.5 - 6.5, WALL_Z + 0.3]} rotation={[0, Math.PI, 0]} castShadow receiveShadow />
+      <mesh geometry={curtainGeo} material={mats.curtain} position={[WIN.x0 - 0.5, WIN.y1 + 0.5 - 8.2, WALL_Z + 0.3]} castShadow receiveShadow />
+      <mesh geometry={curtainGeo} material={mats.curtain} position={[WIN.x1 + 0.55, WIN.y1 + 0.5 - 8.2, WALL_Z + 0.3]} rotation={[0, Math.PI, 0]} castShadow receiveShadow />
     </group>
   )
 }

@@ -128,11 +128,13 @@ html.is-dragging * {
   text-shadow: 0 2px 22px rgba(0, 0, 0, 0.75);
   opacity: 0;
   transform: translateY(6px);
-  transition: opacity 1.8s ease, transform 1.8s ease;
+  transition: opacity 1s ease, transform 1s ease;
 }
 .intro__line.is-on {
   opacity: 1;
   transform: none;
+  /* a linha que entra espera a anterior sair: nunca se sobrepõem */
+  transition: opacity 1.8s ease 1s, transform 1.8s ease 1s;
 }
 
 /* ---------------------------------------------------------- ↓ */
@@ -245,7 +247,7 @@ html.is-dragging * {
   position: absolute;
   left: 0;
   right: 0;
-  top: 15vh;
+  top: 11vh;
   display: grid;
   justify-items: center;
   gap: 28px;
@@ -256,17 +258,22 @@ html.is-dragging * {
   margin: 0;
   padding: 0 24px;
   font-style: italic;
-  font-size: clamp(28px, 3.8vw, 48px);
+  font-size: clamp(26px, 3.4vw, 46px);
+  line-height: 1.35;
   font-weight: 400;
-  letter-spacing: 0.01em;
   color: var(--ink);
-  text-shadow: 0 3px 26px rgba(0, 0, 0, 0.85);
+  text-wrap: balance;
+  text-shadow: 0 2px 22px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.6);
 }
-.dedication__heart {
-  font-style: normal;
-  font-size: 0.62em;
-  vertical-align: 0.12em;
-  filter: saturate(0.75) brightness(0.92);
+.dedication__line {
+  display: block;
+}
+.dedication__rule {
+  display: block;
+  width: 96px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(239, 230, 212, 0.7), transparent);
+  transform-origin: center;
 }
 /* ---------------------------------------------------------- corner: home, X */
 .corner {
@@ -500,4 +507,31 @@ html.veil-on .veil {
     bottom: max(10px, env(safe-area-inset-bottom));
     transform: none;
   }
+}
+
+/* ------------------------------------------------- look-around cue (wordless) */
+.look {
+  position: absolute;
+  left: 50%;
+  /* above the ↓ that sits at the foot of the screen in the overview */
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 86px));
+  transform: translateX(-50%);
+  color: var(--ink-dim);
+  opacity: 0;
+  transition: opacity 1.2s ease;
+  pointer-events: none;
+}
+.look.is-on {
+  opacity: 0.75;
+  animation: sway 3.6s ease-in-out infinite;
+}
+@keyframes sway {
+  0%, 100% { transform: translateX(calc(-50% - 5px)); }
+  50% { transform: translateX(calc(-50% + 5px)); }
+}
+html.is-orbiting, html.is-orbiting * {
+  cursor: grabbing !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .look.is-on { animation: none; }
 }

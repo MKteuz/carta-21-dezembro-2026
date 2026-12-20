@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { EffectComposer, Bloom, DepthOfField, N8AO, ToneMapping, SMAA, Vignette } from '@react-three/postprocessing'
@@ -25,7 +26,10 @@ export function Effects() {
     if (!d) return
     d.target = focus.point
     const reading = readingFocus()
-    d.bokehScale = 2.2 * (1 - reading) + 0.9 * reading
+    // across the room the lens keeps nearly everything sharp; close to the desk it softens the background
+    const wide = THREE.MathUtils.smoothstep(focus.distance, 7, 18)
+    // while reading there is no lens blur at all: nothing may soften the type
+    d.bokehScale = (2.2 * (1 - wide) + 0.8 * wide) * (1 - reading) ** 2
   })
 
   if (quality === 'low') return null

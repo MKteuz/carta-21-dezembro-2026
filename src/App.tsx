@@ -11,6 +11,7 @@ import { Experience } from './scene/Experience'
 import { Overlay } from './ui/Overlay'
 import { Fallback } from './ui/Fallback'
 import gsap from 'gsap'
+import { orbit } from './core/orbit'
 
 function hasWebGL() {
   try {
@@ -30,9 +31,11 @@ function prepareLetter() {
   const q = useStore.getState().quality
   const phoneish = isMobile()
   // a phone shows one page filling the screen: the page texture needs more pixels than its share of a spread
-  const res = q === 'low' ? 1024 : phoneish ? 1280 : q === 'high' ? 1536 : 1024
+  // printed type needs more texels than handwriting did to stay crisp at the reading distance
+  const res = q === 'low' ? 1024 : phoneish ? 1280 : q === 'high' ? 1792 : 1536
   runtime.pages?.dispose()
-  runtime.pages = new PageRenderer(layout, res, phoneish ? 6 : 8)
+  // three leaves around the spread (6 faces) plus the 4 faces prepared ahead must all fit
+  runtime.pages = new PageRenderer(layout, res, 10)
   return layout
 }
 
@@ -49,7 +52,9 @@ export default function App() {
     s.setQuality(initialQuality())
     ;(async () => {
       await Promise.all([
-        document.fonts.load(`500 40px ${FONT_FAMILY}`, 'Bom dia... ÀÁãçéíóú'),
+        document.fonts.load(`400 40px ${FONT_FAMILY}`, 'Bom dia... ÀÁãçéíóú PB'),
+        document.fonts.load(`italic 500 40px ${FONT_FAMILY}`, 'Para finalizar...'),
+        document.fonts.load(`italic 400 40px ${FONT_FAMILY}`, 'Ass: MK'),
         document.fonts.load('italic 400 32px "Cormorant Garamond"', 'Feliz'),
         document.fonts.load('500 32px "Cormorant Garamond"', '21'),
       ]).catch(() => {})
@@ -60,7 +65,7 @@ export default function App() {
       useStore.getState().set({ loadProgress: 0.75, stops: story.track.length })
       setPrepared(true)
       // handle for automated visual checks
-      ;(window as any).__book = { get layout() { return story.layout }, story, store: useStore, runtime, goTo, next, prev, open: openNotebook, gsap, first: layout }
+      ;(window as any).__book = { get layout() { return story.layout }, story, store: useStore, runtime, goTo, next, prev, open: openNotebook, gsap, orbit, first: layout }
     })()
   }, [webgl])
 

@@ -77,7 +77,7 @@ export const LETTER: LetterBlock[] = [
 /** plain text of the letter, in order (screen readers, the no-WebGL version, checks) */
 export const LETTER_TEXT: string[] = LETTER.map((b) => b.text)
 
-export const DEDICATION = 'Feliz aniversário, Bi. ❤️'
+export const DEDICATION = "Feliz aniversário, fico 'Lisonjeado' por ter te conhecido."
 
 export const INTRO_LINES = [
   'Algumas histórias não precisam ser grandes para serem inesquecíveis.',

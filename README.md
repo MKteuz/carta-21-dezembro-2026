@@ -25,7 +25,7 @@ A pasta `dist/` é um site estático com caminhos relativos (`base: './'`). Pode
 
 ## Como funciona
 
-1. **Intro:** a câmera se aproxima devagar da mesa e as duas frases aparecem em sequência. Um **↓** discreto aponta para o caderno.
+1. **Intro:** a câmera começa no alto, mostrando o quarto inteiro (mesa, cadeira, cama, tapete, luminária de chão e janela), e desce devagar até a mesa enquanto as duas frases aparecem, uma depois da outra. Um **↓** discreto aponta para o caderno. Arrastar o dedo ou o mouse olha em volta, dentro de limites naturais (a câmera nunca atravessa paredes, móveis ou a cama). A pinça ou a roda do mouse aproximam e afastam; aproximar até o fim abre o caderno.
 2. **Abertura:** um toque ou clique no caderno (ou no ↓) abre a capa. A caneta vai para a mesa e a câmera se aproxima da página.
 3. **Leitura:** nada vira sozinho. Para avançar ou voltar:
    - rolar o mouse ou o trackpad (uma página por gesto);
@@ -37,10 +37,10 @@ A pasta `dist/` é um site estático com caminhos relativos (`base: './'`). Pode
 
    No celular em pé, a câmera mostra uma página de cada vez. No celular deitado, a página aparece grande e é lida em duas metades (topo e pé), sem diminuir a letra.
 4. **Controles do canto superior direito:**
-   - **X** fecha a camada atual sem reiniciar: durante a leitura, a câmera recua e mostra o quarto com o caderno aberto na mesma página (↓, seta, Enter, rolar ou tocar voltam à página; Esc também alterna). No final, o X fecha a dedicatória e volta à última página.
+   - **X** fecha a camada atual sem reiniciar: durante a leitura, a câmera recua e mostra o quarto com o caderno aberto na mesma página (↓, seta, Enter, rolar ou tocar voltam à página; Esc também alterna). Nessa vista também dá para arrastar para olhar o quarto e usar pinça ou roda para aproximar. No final, o X fecha a dedicatória e volta à última página.
    - **Início** (casinha) volta direto ao começo da experiência.
    - **Som**: liga e desliga o áudio; no computador, o volume aparece ao passar o mouse.
-5. **Final:** depois da última página, o caderno se fecha, a câmera se afasta e a dedicatória aparece. A seta ‹ continua disponível para voltar.
+5. **Final:** depois da última página, o caderno se fecha, a câmera se afasta e aparece a mensagem final: *Feliz aniversário, fico 'Lisonjeado' por ter te conhecido.* A seta ‹ continua disponível para voltar.
 
 A folha que vira é uma malha deformada a cada quadro: curvatura ao longo do papel, a ponta que sai na frente, um leve enrolamento na diagonal e a sombra projetada sobre a página de baixo. A posição da leitura é um único número contínuo, e tudo o que aparece na cena deriva dele. Por isso avançar, voltar e arrastar sempre se comportam do mesmo jeito.
 
@@ -58,11 +58,13 @@ src/
   core/
     story.ts              trilha de leitura (viradas, panorâmicas no celular, final)
     director.ts           intro, abertura, entrada (rolagem, teclado, arraste, toque)
+    orbit.ts              olhar em volta (arrastar), zoom (pinça e roda) e seus limites
     store.ts              estado global (fase, qualidade, áudio)
   scene/
     Notebook.tsx          caderno: capa em couro, lombada, bloco de páginas, fita, elástico
     pageGeometry.ts       deformação física da folha
-    Room.tsx              mesa, parede, janela, quadros e a prateleira
+    Room.tsx              mesa, parede, janela, cortinas, quadros e a prateleira
+    Bedroom.tsx           quarto: piso de madeira, teto, paredes laterais, cadeira, cama, tapete, luminária de chão
     Bookshelf.tsx         coleção Agatha Christie (volumes 3D individuais), suportes, luminária de quadro
     Lamp.tsx              abajur articulado (luz principal, única fonte de sombra)
     Daisies.tsx           vaso de cerâmica e margaridas
@@ -91,10 +93,12 @@ python3 tools/gen_textures.py
 
 ## Diagramação
 
+A letra é a **Lora** (serifada, feita para leitura em tela, com acentos e pontuação bem desenhados), em tinta quase preta sobre papel marfim. As linhas têm alinhamento à esquerda com quebras equilibradas (sem rios de espaço e sem palavra sozinha na última linha), com respiro entre parágrafos e um pequeno ornamento sob o título de cada parte. As páginas têm número no pé.
+
 A carta vira um fluxo de linhas. As páginas são cortadas por um cálculo de menor custo, que penaliza páginas com muito espaço vazio, parágrafos partidos entre páginas (nunca deixando uma ou duas linhas sozinhas) e ilustrações longe do seu parágrafo. Não há hifenização, e a letra nunca é reduzida para caber. São dois perfis:
 
-- **computador e tablet:** 20 linhas por página, letra de 39 px na página;
-- **celular (em pé ou deitado):** 16 linhas por página, letra de 47 px, margens menores, para ficar legível sem zoom.
+- **computador e tablet:** 19 linhas por página, letra de 36 px na página;
+- **celular (em pé ou deitado):** 16 linhas por página, letra de 44 px, margens menores, para ficar legível sem zoom.
 
 Ao girar o aparelho ou redimensionar a janela, a diagramação e a trilha de leitura são refeitas, mantendo o ponto da leitura.
 - **Pelúcia da máquina de garra:** hoje é um desenho original a nanquim. Para usar uma foto, coloque a imagem (PNG com fundo transparente) em `public/assets/custom/` e defina `PLUSH_IMAGE = './assets/custom/plush.png'` em `src/data/letter.ts`.

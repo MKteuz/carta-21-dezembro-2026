@@ -4,11 +4,15 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { story } from '../core/story'
 import { useStore } from '../core/store'
 import { NB_OPEN, LEFT_TILT } from './dims'
+import { ROOM } from './Bedroom'
+import { orbit, orbitActive } from '../core/orbit'
 
 /**
- * A quiet camera: a slow approach in the intro, a measured move over the notebook,
- * then it holds still while reading (only the faintest response to the pointer),
- * and steps back to reveal the room at the end.
+ * A quiet camera. The intro is an establishing shot of the whole room from the doorway
+ * corner that settles, slowly, into a resting three-quarter view where the desk, the
+ * bed, the window and the book read together. From there (and from the X while reading)
+ * the visitor can look around within natural limits. Opening the book is a measured
+ * move over the desk; while reading it holds still; at the end it steps back into the room.
  */
 interface Pose {
   pos: THREE.Vector3
@@ -40,13 +44,47 @@ function lerpPose(a: Pose, b: Pose, k: number, out: Pose) {
 
 const newPose = (): Pose => ({ pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 36 })
 
+function setPose(out: Pose, px: number, py: number, pz: number, tx: number, ty: number, tz: number, fov: number) {
+  out.pos.set(px, py, pz)
+  out.target.set(tx, ty, tz)
+  out.fov = fov
+  return out
+}
+
+const sph = new THREE.Spherical()
+const off = new THREE.Vector3()
+/** turn a pose around its target by the visitor's orbit, then keep the lens inside the room */
+function orbitPose(p: Pose, out: Pose) {
+  off.subVectors(p.pos, p.target)
+  sph.setFromVector3(off)
+  sph.theta += orbit.yaw
+  sph.phi = THREE.MathUtils.clamp(sph.phi - orbit.pitch, 0.2, 1.45)
+  sph.radius *= Math.exp(orbit.zoom)
+  off.setFromSpherical(sph)
+  out.target.copy(p.target)
+  out.pos.copy(p.target).add(off)
+  out.fov = p.fov
+  keepInRoom(out.pos)
+  return out
+}
+
+/** never through a wall, the ceiling, the desk or the bed */
+function keepInRoom(v: THREE.Vector3) {
+  const m = 0.9
+  v.x = THREE.MathUtils.clamp(v.x, ROOM.x0 + m, ROOM.x1 - m)
+  v.y = THREE.MathUtils.clamp(v.y, ROOM.y0 + 2.5, ROOM.y1 - m)
+  v.z = THREE.MathUtils.clamp(v.z, ROOM.z0 + m, ROOM.z1 - m)
+  if (v.x > -7.2 && v.x < 7.2 && v.z < 3.9) v.y = Math.max(v.y, 0.9)
+  if (v.x > 6.8 && v.z < 17.5) v.y = Math.max(v.y, -0.4)
+}
+
 /** where the camera is looking, exported for depth of field */
 export const focus = { point: new THREE.Vector3(0, 0.2, 0.7), distance: 6 }
 
 export function CameraRig() {
   const { camera, size } = useThree()
   const P = useMemo(
-    () => ({ introA: newPose(), introB: newPose(), read: newPose(), outro: newPose(), room: newPose(), out: newPose(), cur: newPose(), openFrom: newPose() }),
+    () => ({ introA: newPose(), rest: newPose(), read: newPose(), outro: newPose(), room: newPose(), out: newPose(), cur: newPose(), openFrom: newPose(), orb: newPose() }),
     [],
   )
   const init = useRef(false)
@@ -61,13 +99,21 @@ export function CameraRig() {
     const phase = useStore.getState().phase
     const now = state.clock.elapsedTime
 
-    // ---------- intro: from the room toward the desk
-    const fovI = portrait ? 46 : 32
-    const wideW = portrait ? 5.0 : 8.6
-    const dB = fitDistance(wideW, 4.2, fovI, aspect)
-    makePose(tmp.set(portrait ? -0.2 : -0.25, 0.7, -0.15), dir.set(0.06, 0.52, 1), dB, fovI, P.introB)
-    makePose(tmp.set(-0.6, 2.2, -1.2), dir.set(0.1, 0.32, 1), dB * 1.6, fovI, P.introA)
-
+    // ---------- the room. Positions are in the room (1 unit = 10 cm); a wide screen sees
+    // the room across, a phone held upright sees a tall slice of it and can look around.
+    const far = portrait ? 1 : Math.max(1, 1.55 / aspect)
+    if (portrait) {
+      setPose(P.introA, 9.5, 15.0, 26.8, 1.6, -3.0, 5.0, 66)
+      setPose(P.rest, 2.8, 9.4, 23.0, -0.3, -1.9, 2.0, 58)
+    } else {
+      setPose(P.introA, 13.8, 15.2, 26.8, 2.2, -3.4, 5.5, 56)
+      setPose(P.rest, 6.8, 9.2, 22.4, 0.9, -1.9, 1.9, 46)
+    }
+    for (const p of [P.introA, P.rest]) p.pos.sub(p.target).multiplyScalar(far).add(p.target)
+    // the X: the same resting view, looking at the open book
+    P.room.pos.copy(P.rest.pos)
+    P.room.target.set(0.2, -0.9, 0.9)
+    P.room.fov = P.rest.fov
     // ---------- reading: the spread (or one page on a phone), seen from just in front
     const fovR = portrait ? 38 : 30
     const readW = portrait ? 1.53 : 3.24
@@ -85,24 +131,21 @@ export function CameraRig() {
       makePose(tmp.set(x, 0.1, zc), dir.set(0, 0.94, 0.3), dH, fovR, P.read)
     } else makePose(tmp.set(x, 0.1, NB_OPEN.pos.z + 0.02), dir.set(0, 0.94, portrait ? 0.26 : 0.36), dR, fovR, P.read)
 
-    // ---------- outro: step back, the room returns
-    makePose(tmp.set(0.0, portrait ? 0.35 : 0.55, portrait ? 0.35 : 0.05), dir.set(-0.05, portrait ? 0.9 : 0.62, 1), dB * 1.02, fovI, P.outro)
-
-    // ---------- the X: step back to see the room (shelf, prints, the open book on the desk)
-    // (framing solved so the whole shelf top and the whole open book stay in view)
-    const fovRoom = portrait ? 44 : 34
-    const dRoom = portrait ? fitDistance(4.22, 9.13, fovRoom, aspect) : fitDistance(9.1, 5.7, fovRoom, aspect)
-    if (portrait) makePose(tmp.set(0.3, 2.5, -0.9), dir.set(0, 0.675, 1), dRoom, fovRoom, P.room)
-    else makePose(tmp.set(0.5, 1.4, -0.9), dir.set(0, 0.15, 1), dRoom, fovRoom, P.room)
+    // ---------- outro: step back into the room, a little higher, so the closing line sits over the wall
+    P.outro.pos.copy(P.rest.pos).add(tmp.set(0, 1.6, 0.6))
+    P.outro.target.set(0.2, -0.4, 0.6)
+    P.outro.fov = P.rest.fov
 
     // ---------- choose
     if (phase === 'intro' && story.introStart < 0) story.introStart = now
     if (phase === 'intro' || phase === 'loading' || phase === 'replaying') {
-      const k = ease(Math.min(1, Math.max(0, (now - Math.max(0, story.introStart)) / 11)))
-      lerpPose(P.introA, P.introB, phase === 'loading' ? 0 : k, P.out)
+      // a slow dolly from the doorway to the resting view
+      const k = ease(Math.min(1, Math.max(0, (now - Math.max(0, story.introStart)) / 12)))
+      lerpPose(P.introA, P.rest, phase === 'loading' ? 0 : k, P.out)
       // the faintest breathing, like a camera on a slider
-      P.out.pos.x += Math.sin(now * 0.17) * 0.045
-      P.out.pos.y += Math.sin(now * 0.13) * 0.025
+      P.out.pos.x += Math.sin(now * 0.17) * 0.12
+      P.out.pos.y += Math.sin(now * 0.13) * 0.06
+      if (phase === 'intro') orbitPose(P.out, P.out)
       capturedOpen.current = false
     } else if (phase === 'opening') {
       if (!capturedOpen.current) {
@@ -119,7 +162,7 @@ export function CameraRig() {
       lerpPose(P.read, P.outro, pull, P.out)
       // the X steps back into the room; the book stays open on the page being read
       const view = smooth(story.open.view)
-      if (view > 0) lerpPose(P.out, P.room, view, P.out)
+      if (view > 0) lerpPose(P.out, orbitPose(P.room, P.orb), view, P.out)
       if (st.dedication > 0) {
         const d = smooth(st.dedication)
         P.out.pos.y += d * 0.35
@@ -148,7 +191,15 @@ export function CameraRig() {
       P.cur.fov = P.out.fov
       init.current = true
     }
-    const lam = phase === 'opening' ? 10 : readingCalm ? 5 : 2.6
+    // the visitor's look-around, eased (and relaxing back when the room is not being explored)
+    const oa = orbitActive()
+    if (!oa) orbit.tYaw = orbit.tPitch = orbit.tZoom = 0
+    const ol = oa ? 6 : 1.6
+    orbit.yaw = THREE.MathUtils.damp(orbit.yaw, orbit.tYaw, ol, dt)
+    orbit.pitch = THREE.MathUtils.damp(orbit.pitch, orbit.tPitch, ol, dt)
+    orbit.zoom = THREE.MathUtils.damp(orbit.zoom, orbit.tZoom, ol * 0.8, dt)
+
+    const lam = phase === 'opening' ? 10 : readingCalm ? 5 : oa ? 4 : 2.6
     P.cur.pos.x = THREE.MathUtils.damp(P.cur.pos.x, P.out.pos.x, lam, dt)
     P.cur.pos.y = THREE.MathUtils.damp(P.cur.pos.y, P.out.pos.y, lam, dt)
     P.cur.pos.z = THREE.MathUtils.damp(P.cur.pos.z, P.out.pos.z, lam, dt)

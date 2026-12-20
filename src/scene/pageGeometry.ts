@@ -130,7 +130,8 @@ export function makePageMaterial(front: THREE.Texture, back: THREE.Texture, norm
     roughness: 0.9,
     metalness: 0,
     alphaTest: 0.5,
-    shadowSide: THREE.DoubleSide,
+    // the upward face of a leaf must not shadow itself (a turned leaf shows its back face to the lamp)
+    shadowSide: THREE.FrontSide,
     normalMap: normal ?? undefined,
     normalScale: new THREE.Vector2(0.18, 0.18),
   })

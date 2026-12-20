@@ -12,7 +12,7 @@ import { LETTER, DOODLES, DoodleSpec, DoodleStyle } from '../data/letter'
  */
 export const PW = 1024
 export const PH = 1456
-export const FONT_FAMILY = '"Edu AU VIC WA NT Hand"'
+export const FONT_FAMILY = '"Lora", Georgia, serif'
 
 export type ProfileName = 'desktop' | 'mobile'
 interface Profile {
@@ -25,22 +25,23 @@ interface Profile {
   FONT_SIZE: number
 }
 const PROFILES: Record<ProfileName, Profile> = {
-  // ≈ 8.7 mm rules; at a typical laptop size the hand reads at about 20 px
-  desktop: { TOP: 176, LS: 61, NLINES: 20, GUTTER: 106, OUTER: 78, INDENT: 52, FONT_SIZE: 39 },
-  // wider rules, larger hand: about 18 px on a 390 px wide phone
-  mobile: { TOP: 168, LS: 76, NLINES: 16, GUTTER: 78, OUTER: 60, INDENT: 42, FONT_SIZE: 47 },
+  // a book page: ~46 characters a line, leading 1.7, a deeper foot than head.
+  // At the reading distance on a laptop the body reads at about 18-19 px.
+  desktop: { TOP: 196, LS: 62, NLINES: 19, GUTTER: 120, OUTER: 96, INDENT: 46, FONT_SIZE: 36 },
+  // one page at a time on phones: larger type, ~40 characters a line (≈ 17 px on a 390 px phone)
+  mobile: { TOP: 184, LS: 74, NLINES: 16, GUTTER: 86, OUTER: 72, INDENT: 40, FONT_SIZE: 44 },
 }
 
 export let PROFILE: ProfileName = 'desktop'
-export let TOP = 176
-export let LS = 61
-export let NLINES = 20
-export let GUTTER = 106
-export let OUTER = 78
+export let TOP = 196
+export let LS = 62
+export let NLINES = 19
+export let GUTTER = 120
+export let OUTER = 96
 export let TW = PW - GUTTER - OUTER
-export let INDENT = 52
-export let FONT_SIZE = 39
-export let FONT = `500 ${FONT_SIZE}px ${FONT_FAMILY}`
+export let INDENT = 46
+export let FONT_SIZE = 36
+export let FONT = `400 ${FONT_SIZE}px ${FONT_FAMILY}`
 
 /** choose the typographic profile; call before computeLayout and before creating the page renderer */
 export function setProfile(name: ProfileName) {
@@ -54,12 +55,14 @@ export function setProfile(name: ProfileName) {
   TW = PW - GUTTER - OUTER
   INDENT = p.INDENT
   FONT_SIZE = p.FONT_SIZE
-  FONT = `500 ${FONT_SIZE}px ${FONT_FAMILY}`
+  FONT = `400 ${FONT_SIZE}px ${FONT_FAMILY}`
 }
 
 export const ruleY = (line: number) => TOP + line * LS
-/** handwriting sits a hair above the rule */
+/** the baseline of a line of type (there are no printed rules any more) */
 export const baseY = (line: number) => ruleY(line) - LS * 0.15
+/** the page number, centred in the foot margin */
+export const folioY = () => PH - 118
 
 /** left text edge for a face: rectos have the spine on the left */
 export const marginLeft = (face: number) => (face % 2 === 0 ? GUTTER : OUTER)
@@ -84,10 +87,10 @@ export interface DoodleItem {
   rot: number
 }
 
-/** a short ink stroke (the line under a section title) */
+/** the small ornament under a section title: a fine rule with a lozenge, centred on cx */
 export interface Stroke {
-  x0: number
-  x1: number
+  cx: number
+  w: number
   y: number
   seed: number
 }
@@ -97,8 +100,10 @@ export interface Face {
   words: Word[]
   doodles: DoodleItem[]
   strokes: Stroke[]
-  /** ruled lines used (for checks) */
+  /** lines used (for checks) */
   used: number
+  /** page number printed at the foot */
+  folio: number
 }
 
 export interface Layout {
@@ -136,7 +141,7 @@ export const DOODLE_STYLE: Record<string, DoodleStyle> = {
  */
 type Item =
   | { t: 'line'; block: number; idx: number; of: number; text: string; indent: number; role: 'p' | 'heading' | 'signature' }
-  | { t: 'gap' } // the empty ruled line between paragraphs
+  | { t: 'gap'; h: number } // the space between paragraphs (a fraction of a line)
   | { t: 'pic'; spec: DoodleSpec; lines: number; block: number }
 
 const PAGE_EMPTY = 700 // weight of empty lines at the foot of a page (quadratic)
@@ -150,7 +155,7 @@ export function computeLayout(aspects: Record<string, number>): Layout {
   const cv = document.createElement('canvas')
   const ctx = cv.getContext('2d')!
   const fontOf = (role: string) =>
-    role === 'heading' ? `500 ${Math.round(FONT_SIZE * 1.06)}px ${FONT_FAMILY}` : role === 'signature' ? `500 ${Math.round(FONT_SIZE * 1.04)}px ${FONT_FAMILY}` : FONT
+    role === 'heading' ? `italic 500 ${Math.round(FONT_SIZE * 1.2)}px ${FONT_FAMILY}` : role === 'signature' ? `italic 400 ${Math.round(FONT_SIZE * 1.12)}px ${FONT_FAMILY}` : FONT
   const measure = (s: string, role = 'p') => {
     ctx.font = fontOf(role)
     return ctx.measureText(s).width
@@ -180,23 +185,45 @@ export function computeLayout(aspects: Record<string, number>): Layout {
     // wrap (no hyphenation: words are never broken)
     const lines: { text: string; indent: number }[] = []
     if (role === 'p') {
-      let cur = ''
-      let indent = INDENT
-      for (const w of b.text.split(' ')) {
-        const test = cur ? cur + ' ' + w : w
-        if (measure(test) > TW - indent && cur) {
-          lines.push({ text: cur, indent })
-          cur = w
-          indent = 0
-        } else cur = test
+      // balanced ragged-right: choose the line breaks that keep the right edge even
+      // (minimum sum of squared slack; the last line is free but should not be a lone word)
+      const words = b.text.split(' ')
+      const ww = words.map((w) => measure(w))
+      const sp = measure(' ')
+      const n = words.length
+      const cost = new Array<number>(n + 1).fill(Infinity)
+      const brk = new Array<number>(n + 1).fill(0)
+      cost[0] = 0
+      for (let i = 0; i < n; i++) {
+        if (!isFinite(cost[i])) continue
+        const avail = TW - (i === 0 ? INDENT : 0)
+        let w = -sp
+        for (let j = i + 1; j <= n; j++) {
+          w += sp + ww[j - 1]
+          if (w > avail && j > i + 1) break
+          const slack = avail - w
+          let c: number
+          if (j === n) c = j - i === 1 && n > 1 ? 4000 : 0
+          else c = (slack / sp) ** 2 * 10
+          if (cost[i] + c < cost[j]) {
+            cost[j] = cost[i] + c
+            brk[j] = i
+          }
+        }
       }
-      if (cur) lines.push({ text: cur, indent })
+      const cuts: number[] = []
+      for (let j = n; j > 0; j = brk[j]) cuts.unshift(j)
+      let i0 = 0
+      for (const j of cuts) {
+        lines.push({ text: words.slice(i0, j).join(' '), indent: i0 === 0 ? INDENT : 0 })
+        i0 = j
+      }
     } else {
       // titles and the signature are short; wrap them too, just in case
       let cur = ''
       for (const w of b.text.split(' ')) {
         const test = cur ? cur + ' ' + w : w
-        if (measure(test, role) > TW && cur) {
+        if (measure(test, role) > TW * 0.86 && cur) {
           lines.push({ text: cur, indent: 0 })
           cur = w
         } else cur = test
@@ -211,7 +238,7 @@ export function computeLayout(aspects: Record<string, number>): Layout {
           const l1 = words.slice(0, k).join(' ')
           const l2 = words.slice(k).join(' ')
           const w1 = measure(l1, role)
-          if (w1 > TW) break
+          if (w1 > TW * 0.86) break
           const d = Math.abs(w1 - measure(l2, role))
           if (d < bestD) {
             bestD = d
@@ -236,12 +263,13 @@ export function computeLayout(aspects: Record<string, number>): Layout {
       // no room on the line: the piece gets lines of its own
       items.push({ t: 'pic', spec, lines: spec.kind === 'block' ? spec.lines : 2, block: bi })
     }
-    items.push({ t: 'gap' })
+    // paragraphs are set apart by half a line; a title gets a full line under its ornament
+    items.push({ t: 'gap', h: role === 'heading' ? 1.1 : 0.5 })
   })
   while (items.length && items[items.length - 1].t === 'gap') items.pop()
 
   const N = items.length
-  const height = (it: Item) => (it.t === 'pic' ? it.lines : 1)
+  const height = (it: Item) => (it.t === 'pic' ? it.lines : it.t === 'gap' ? it.h : 1)
 
   /** cost of breaking the page just before item b (Infinity: not allowed) */
   const breakCost = (b: number) => {
@@ -281,7 +309,7 @@ export function computeLayout(aspects: Record<string, number>): Layout {
   const isEndOfPart = (b: number) => b === N || sectionStart.has(b)
   const pageCost = (a: number, b: number) => {
     const u = used(a, b)
-    if (u > NLINES) return Infinity
+    if (u > NLINES + 1e-6) return Infinity
     const e = NLINES - u
     if (isEndOfPart(b)) {
       // the last page of a part may be shorter, but not nearly empty
@@ -301,7 +329,7 @@ export function computeLayout(aspects: Record<string, number>): Layout {
       // a page never runs across the start of a part
       if (b > a + 1 && sectionStart.has(b - 1) && b - 1 !== a) break
       const u = used(a, b)
-      if (u > NLINES) break
+      if (u > NLINES + 1e-6) break
       const bc = breakCost(b)
       if (!isFinite(bc)) continue
       const c = best[a] + pageCost(a, b) + bc
@@ -319,10 +347,9 @@ export function computeLayout(aspects: Record<string, number>): Layout {
 
   // 3) place words and pictures
   const faces: Face[] = []
-  const rnd = mulberry32(20261221)
   let a = 0
   for (const b of cuts) {
-    const face: Face = { index: faces.length, words: [], doodles: [], strokes: [], used: used(a, b) }
+    const face: Face = { index: faces.length, words: [], doodles: [], strokes: [], used: used(a, b), folio: faces.length + 1 }
     faces.push(face)
     const ml = marginLeft(face.index)
     let s = a
@@ -333,7 +360,7 @@ export function computeLayout(aspects: Record<string, number>): Layout {
     for (let i = s; i < e; i++) {
       const it = items[i]
       if (it.t === 'gap') {
-        line++
+        line += it.h
         continue
       }
       if (it.t === 'pic') {
@@ -341,24 +368,25 @@ export function computeLayout(aspects: Record<string, number>): Layout {
         line += it.lines
         continue
       }
-      // a line of writing
+      // a line of type: body justified (except a paragraph's last line), titles centred,
+      // the signature set to the right. Words are never stretched or squeezed, only the spaces.
       const font = it.role === 'p' ? undefined : fontOf(it.role)
       const width = measure(it.text, it.role)
-      let x0 = ml + it.indent + (rnd() - 0.5) * 3
-      if (it.role === 'signature') x0 = ml + TW - width - 8
-      const by = baseY(line) + (rnd() - 0.5) * 1.6
-      const drift = (rnd() - 0.5) * 1.6
       const space = measure(' ', it.role)
+      const words = it.text.split(' ')
+      const widths = words.map((w) => measure(w, it.role))
+      let x0 = ml + it.indent
+      const gapW = space
+      if (it.role === 'heading') x0 = ml + (TW - width) / 2
+      else if (it.role === 'signature') x0 = ml + TW - width
+      const by = baseY(line)
       let x = x0
-      for (const w of it.text.split(' ')) {
-        const ww = measure(w, it.role)
-        const t = (x - x0) / TW
-        face.words.push({ text: w, x, y: by + drift * t + (rnd() - 0.5) * 1.3, rot: (rnd() - 0.5) * 0.012, alpha: 0.9 + rnd() * 0.1, font })
-        x += ww + space * (0.92 + rnd() * 0.16)
-      }
+      words.forEach((w, k) => {
+        face.words.push({ text: w, x, y: by, rot: 0, alpha: 1, font })
+        x += widths[k] + gapW
+      })
       if (it.role === 'heading' && it.idx === it.of - 1) {
-        // a short stroke under the title, as if drawn with the same pen
-        face.strokes.push({ x0: ml - 2, x1: ml + Math.min(width, TW * 0.5) * 0.62, y: ruleY(line) + LS * 0.22, seed: it.block })
+        face.strokes.push({ cx: ml + TW / 2, w: Math.min(TW * 0.22, 180), y: ruleY(line) + LS * 0.42, seed: it.block })
       }
       // pictures that sit at the end of this line
       for (const tl of tails.get(i) ?? []) {
@@ -369,7 +397,7 @@ export function computeLayout(aspects: Record<string, number>): Layout {
         const hl = spec.kind === 'drop' && roomBelow ? DROP_H : TAIL_H
         const h = LS * hl
         const w = h * aspect
-        const endX = x - space
+        const endX = x - gapW
         const cx = Math.min(endX + 50 + w / 2, ml + TW - w / 2)
         const cy = hl > 1 ? baseY(line) - LS * 0.45 + h / 2 : baseY(line) - h * 0.38
         face.doodles.push({ id: spec.id, style: DOODLE_STYLE[spec.id] ?? 'pasted', x: cx, y: cy, w, h, rot: ((spec.rot ?? 0) * Math.PI) / 180 })

@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { PW, PH, FONT, FONT_FAMILY, ruleY, NLINES, Layout, DoodleItem } from './layout'
+import { PW, PH, FONT, FONT_FAMILY, FONT_SIZE, ruleY, NLINES, folioY, Layout, DoodleItem } from './layout'
 import { images } from './assets'
 
-/** blue-black fountain-pen ink */
-const INK = (a: number) => `rgba(24,29,46,${a.toFixed(3)})`
+/** printing ink: a warm near-black, dense enough to read under any light in the room */
+const INK = (a: number) => `rgba(30,25,22,${a.toFixed(3)})`
 
 function mulberry(seed: number) {
   let a = seed
@@ -73,7 +73,7 @@ function cloudy(ctx: CanvasRenderingContext2D, seed: number) {
 
 export type PaperKind = 'recto' | 'verso' | 'endpaper'
 
-export function drawPaper(ctx: CanvasRenderingContext2D, kind: PaperKind, seed = 1, rules = true) {
+export function drawPaper(ctx: CanvasRenderingContext2D, kind: PaperKind, seed = 1, rules = false) {
   const r = mulberry(seed * 977 + 3)
   ctx.save()
   ctx.clearRect(0, 0, PW, PH)
@@ -85,8 +85,9 @@ export function drawPaper(ctx: CanvasRenderingContext2D, kind: PaperKind, seed =
     g.addColorStop(0, '#ece3cf')
     g.addColorStop(1, '#ddd1b6')
   } else {
-    g.addColorStop(0, '#f4ecda')
-    g.addColorStop(1, '#e9dec6')
+    // ivory, like the paper of a special edition: light enough for contrast, never white
+    g.addColorStop(0, '#f7f0e0')
+    g.addColorStop(1, '#efe5cf')
   }
   ctx.fillStyle = g
   ctx.fillRect(0, 0, PW, PH)
@@ -275,8 +276,8 @@ export function drawEndpaper(ctx: CanvasRenderingContext2D) {
 
   // the date, small, in pencil
   ctx.save()
-  ctx.font = `500 30px ${FONT_FAMILY}`
-  ctx.fillStyle = 'rgba(70,70,74,0.55)'
+  ctx.font = `italic 400 30px ${FONT_FAMILY}`
+  ctx.fillStyle = 'rgba(70,64,58,0.6)'
   ctx.textAlign = 'right'
   ctx.fillText('21 dezembro 2026', PW - 96, PH - 120)
   ctx.restore()
@@ -626,20 +627,26 @@ export class PageRenderer {
       ctx.restore()
     }
     for (const st of f.strokes) {
-      // a pen stroke: slightly uneven, thinning at the end
-      const r = mulberry(st.seed + 7)
-      ctx.strokeStyle = INK(showThrough ? 1 : 0.8)
-      ctx.lineCap = 'round'
-      const n = 14
-      for (let i = 0; i < n; i++) {
-        const t0 = i / n
-        const t1 = (i + 1) / n
-        ctx.lineWidth = 2.6 * (1 - t0 * 0.55)
-        ctx.beginPath()
-        ctx.moveTo(st.x0 + (st.x1 - st.x0) * t0, st.y + Math.sin(t0 * 5 + st.seed) * 1.6 + (r() - 0.5) * 0.6)
-        ctx.lineTo(st.x0 + (st.x1 - st.x0) * t1, st.y + Math.sin(t1 * 5 + st.seed) * 1.6 + (r() - 0.5) * 0.6)
-        ctx.stroke()
-      }
+      // a fine printed rule with a small lozenge at its centre
+      ctx.fillStyle = INK(showThrough ? 1 : 0.7)
+      const hw = st.w / 2
+      ctx.fillRect(st.cx - hw, st.y - 0.8, hw - 14, 1.6)
+      ctx.fillRect(st.cx + 14, st.y - 0.8, hw - 14, 1.6)
+      ctx.beginPath()
+      ctx.moveTo(st.cx, st.y - 6)
+      ctx.lineTo(st.cx + 6, st.y)
+      ctx.lineTo(st.cx, st.y + 6)
+      ctx.lineTo(st.cx - 6, st.y)
+      ctx.closePath()
+      ctx.fill()
+    }
+    if (!showThrough && f.words.length) {
+      // the page number, small and quiet, centred in the foot
+      ctx.font = `400 ${Math.round(FONT_SIZE * 0.62)}px ${FONT_FAMILY}`
+      ctx.fillStyle = INK(0.55)
+      ctx.textAlign = 'center'
+      ctx.fillText(String(f.folio), PW / 2, folioY())
+      ctx.textAlign = 'left'
     }
     if (!showThrough) for (const d of f.doodles) drawDoodle(ctx, d)
     ctx.restore()
@@ -658,8 +665,9 @@ export class PageRenderer {
       sc.setTransform(this.scale, 0, 0, this.scale, 0, 0)
       this.drawContent(sc, face ^ 1, true)
       ctx.save()
-      ctx.globalAlpha = 0.024
-      ctx.filter = 'blur(1.5px)'
+      // dark printing ink shows through ivory paper only as a ghost
+      ctx.globalAlpha = 0.012
+      ctx.filter = 'blur(2px)'
       ctx.drawImage(this.scratch, 0, 0)
       ctx.restore()
     }
