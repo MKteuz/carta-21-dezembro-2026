@@ -1,8 +1,12 @@
 /**
- * Everything here is synthesized at runtime with WebAudio — an original
- * music-box waltz, room tone, pen scratching tied to the writing speed,
- * page turns, the cover, and small object sounds. No external recordings.
+ * Background music is the recording in public/assets/audio/musica.mp3,
+ * streamed through an <audio> element into the WebAudio graph so the same
+ * volume and mute controls apply. Everything else (room tone, page turns,
+ * the cover, small object sounds) is synthesized at runtime.
  */
+const MUSIC_URL = './assets/audio/musica.mp3'
+const MUSIC_LEVEL = 0.6
+
 class AudioEngine {
   ctx: AudioContext | null = null
   master!: GainNode
@@ -17,13 +21,13 @@ class AudioEngine {
   muted = false
   volume = 0.7
   private scratchLevel = 0
-  private musicTimer: number | null = null
-  private nextBar = 0
-  private bar = 0
+  private musicEl: HTMLAudioElement | null = null
+  private musicGain: GainNode | null = null
 
   start() {
     if (this.started) {
       this.ctx?.resume()
+      if (!this.muted) this.playMusic()
       return
     }
     const AC = window.AudioContext || (window as any).webkitAudioContext
@@ -58,8 +62,51 @@ class AudioEngine {
     this.roomTone()
     this.scratchChain()
     this.applyVolume(1.6)
-    this.nextBar = ctx.currentTime + 0.6
-    this.musicTimer = window.setInterval(() => this.scheduleMusic(), 120)
+    this.music()
+  }
+
+  /* ---------------------------------------------------------- music */
+
+  private music() {
+    const ctx = this.ctx!
+    const el = new Audio()
+    el.src = MUSIC_URL
+    el.loop = true
+    el.preload = 'auto'
+    el.setAttribute('playsinline', '')
+    this.musicEl = el
+    try {
+      const src = ctx.createMediaElementSource(el)
+      this.musicGain = ctx.createGain()
+      this.musicGain.gain.value = 0
+      src.connect(this.musicGain).connect(this.musicBus)
+      // a slow swell, so the song arrives instead of starting abruptly
+      this.musicGain.gain.setTargetAtTime(MUSIC_LEVEL, ctx.currentTime + 0.3, 1.2)
+    } catch {
+      // no WebAudio routing: the element plays on its own, at a fixed level
+      el.volume = MUSIC_LEVEL * this.volume
+    }
+    // must be called inside the first tap/click (iOS and Android require it)
+    this.playMusic()
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) el.pause()
+      else if (!this.muted) this.playMusic()
+    })
+  }
+
+  private playMusic() {
+    const el = this.musicEl
+    if (!el || !el.paused) return
+    el.play().catch(() => {
+      // autoplay was refused: try again on the next interaction
+      const evs = ['pointerup', 'touchend', 'keydown']
+      const retry = () => {
+        evs.forEach((t) => window.removeEventListener(t, retry, true))
+        this.ctx?.resume()
+        if (!this.muted) this.playMusic()
+      }
+      evs.forEach((t) => window.addEventListener(t, retry, true))
+    })
   }
 
   impulse(dur: number, decay: number) {
@@ -80,12 +127,18 @@ class AudioEngine {
   setMuted(m: boolean) {
     this.muted = m
     this.applyVolume()
+    if (!this.musicEl) return
+    if (m) {
+      // pause after the fade, so the song resumes where it stopped
+      window.setTimeout(() => this.muted && this.musicEl?.pause(), 450)
+    } else this.playMusic()
   }
   private applyVolume(ramp = 0.4) {
     if (!this.ctx) return
     const g = this.muted ? 0 : this.volume * 0.9
     this.master.gain.cancelScheduledValues(this.ctx.currentTime)
     this.master.gain.setTargetAtTime(g, this.ctx.currentTime, ramp / 3)
+    if (this.musicEl && !this.musicGain) this.musicEl.volume = this.muted ? 0 : MUSIC_LEVEL * this.volume
   }
 
   private roomTone() {
@@ -131,7 +184,7 @@ class AudioEngine {
     this.scratchFilter.frequency.setTargetAtTime(2600 + flutter * 1400, t, 0.05)
   }
 
-  /* ---------------------------------------------------------- music box */
+  /* ---------------------------------------------------------- bells */
 
   private bell(freq: number, when: number, vel = 1, dur = 2.4) {
     const ctx = this.ctx!
@@ -159,68 +212,6 @@ class AudioEngine {
       o.stop(when + dur + 0.1)
     }
     out.gain.setValueAtTime(1, when)
-  }
-
-  private pad(freqs: number[], when: number, dur: number) {
-    const ctx = this.ctx!
-    for (const f of freqs) {
-      const o = ctx.createOscillator()
-      o.type = 'triangle'
-      o.frequency.value = f
-      const lp = ctx.createBiquadFilter()
-      lp.type = 'lowpass'
-      lp.frequency.value = 700
-      const g = ctx.createGain()
-      g.gain.setValueAtTime(0, when)
-      g.gain.linearRampToValueAtTime(0.012, when + dur * 0.4)
-      g.gain.linearRampToValueAtTime(0, when + dur)
-      o.connect(lp).connect(g)
-      g.connect(this.musicBus)
-      g.connect(this.reverbSend)
-      o.start(when)
-      o.stop(when + dur + 0.05)
-    }
-  }
-
-  /** An original waltz in A minor → C major, 3/4. Each bar: [melody notes (beat, midi)], bass, chord */
-  private score = [
-    { m: [[0, 76], [1, 72], [2, 74]], b: 45, c: [57, 60, 64] },
-    { m: [[0, 71], [1.5, 72], [2, 69]], b: 43, c: [55, 59, 62] },
-    { m: [[0, 72], [1, 69], [2, 64]], b: 41, c: [53, 57, 60] },
-    { m: [[0, 69]], b: 40, c: [52, 56, 59] },
-    { m: [[0, 77], [1, 76], [2, 74]], b: 41, c: [53, 57, 60] },
-    { m: [[0, 72], [1, 71], [2, 72]], b: 43, c: [55, 59, 62] },
-    { m: [[0, 74], [1, 76], [2, 79]], b: 48, c: [55, 60, 64] },
-    { m: [[0, 76], [2, 74]], b: 45, c: [57, 60, 64] },
-    { m: [[0, 72], [1, 74], [2, 76]], b: 41, c: [53, 57, 60] },
-    { m: [[0, 77], [1.5, 76], [2, 72]], b: 43, c: [55, 59, 62] },
-    { m: [[0, 74], [1, 72], [2, 71]], b: 40, c: [52, 56, 59] },
-    { m: [[0, 69], [2, 71]], b: 45, c: [57, 60, 64] },
-    { m: [[0, 72], [1, 76], [2, 81]], b: 41, c: [53, 57, 60] },
-    { m: [[0, 79], [1, 77], [2, 76]], b: 48, c: [55, 60, 64] },
-    { m: [[0, 74], [1, 71], [2, 68]], b: 40, c: [52, 56, 59] },
-    { m: [[0, 69]], b: 45, c: [57, 60, 64] },
-  ]
-
-  private scheduleMusic() {
-    const ctx = this.ctx
-    if (!ctx) return
-    const beat = 60 / 66
-    while (this.nextBar < ctx.currentTime + 1.2) {
-      const bar = this.score[this.bar % this.score.length]
-      const t0 = this.nextBar
-      const mtf = (n: number) => 440 * Math.pow(2, (n - 69) / 12)
-      const swing = () => (Math.random() - 0.5) * 0.02
-      for (const [bt, n] of bar.m) this.bell(mtf(n), t0 + bt * beat + swing(), 0.9 + Math.random() * 0.15)
-      this.bell(mtf(bar.b + 12), t0 + swing(), 0.55, 3)
-      this.bell(mtf(bar.c[1] + 12), t0 + beat + swing(), 0.28, 1.6)
-      this.bell(mtf(bar.c[2] + 12), t0 + 2 * beat + swing(), 0.28, 1.6)
-      if (this.bar % 2 === 0) this.pad(bar.c.map(mtf), t0, beat * 6)
-      this.nextBar += beat * 3
-      this.bar++
-      // a breath every 16 bars
-      if (this.bar % 16 === 0) this.nextBar += beat * 3
-    }
   }
 
   /* ------------------------------------------------------------- sfx */

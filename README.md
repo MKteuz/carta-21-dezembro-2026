@@ -44,7 +44,7 @@ A pasta `dist/` é um site estático com caminhos relativos (`base: './'`). Pode
 
 A folha que vira é uma malha deformada a cada quadro: curvatura ao longo do papel, a ponta que sai na frente, um leve enrolamento na diagonal e a sombra projetada sobre a página de baixo. A posição da leitura é um único número contínuo, e tudo o que aparece na cena deriva dele. Por isso avançar, voltar e arrastar sempre se comportam do mesmo jeito.
 
-O áudio é sintetizado na hora (WebAudio): ambiente do quarto, papel e capa. Ele só começa depois do primeiro toque e tem controle de volume e mudo no canto da tela.
+A música de fundo é `public/assets/audio/musica.mp3` (Céu Laranja, versão instrumental), tocada em repetição. Ela entra suavemente no primeiro toque, clique ou tecla (nunca antes, como exigem os navegadores), pausa quando a aba fica oculta e obedece ao controle de volume e mudo no canto da tela; ao religar o som, continua de onde parou. Para trocar a música, basta substituir esse arquivo. Os sons do quarto, do papel e da capa são sintetizados na hora (WebAudio).
 
 ## Estrutura
 

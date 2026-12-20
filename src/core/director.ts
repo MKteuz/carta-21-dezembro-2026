@@ -336,6 +336,17 @@ export function initInput() {
     if (s.phase === 'intro') openNotebook()
     else if (s.overview) resumeReading()
   })
+  // the music begins with the first touch, click or key (never before):
+  // a drag around the room during the intro already brings it in
+  const firstGesture = () => {
+    const s = useStore.getState()
+    if (s.phase === 'loading' || !s.audioOn) return
+    audio.start()
+    audio.setMuted(false)
+    audio.setVolume(s.volume)
+    ;['pointerup', 'touchend', 'keydown'].forEach((t) => window.removeEventListener(t, firstGesture, true))
+  }
+  ;['pointerup', 'touchend', 'keydown'].forEach((t) => window.addEventListener(t, firstGesture, true))
   window.addEventListener('wheel', onOverviewWheel, { passive: false })
   window.addEventListener('keydown', onOverviewKey)
   window.addEventListener('pointerdown', onOverviewDown)
